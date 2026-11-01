@@ -17,6 +17,7 @@
 #include "raymath.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -136,6 +137,231 @@ static void frame_camera(void)
 	dist = fmaxf(6.0f, half * 2.2f + 4.0f);
 }
 
+/* raylib's OBJ loader fans every polygon and overflows its buffer on faces with
+ * more than 5 vertices, so n-gons are ear-clipped here into triangles first */
+typedef struct {
+	char *p;
+	size_t len, cap;
+} BUF;
+
+static int buf_add(BUF *b, const char *s, size_t n)
+{
+	if (b->len + n + 1 > b->cap) {
+		size_t cap = b->cap ? b->cap : 4096;
+
+		while (cap < b->len + n + 1)
+			cap *= 2;
+		char *p = realloc(b->p, cap);
+		if (!p)
+			return 0;
+		b->p = p;
+		b->cap = cap;
+	}
+	memcpy(b->p + b->len, s, n);
+	b->len += n;
+	b->p[b->len] = 0;
+	return 1;
+}
+
+static int face_vertex(const char *tok, int nv)
+{
+	int i = atoi(tok);
+
+	if (i < 0)
+		i += nv;
+	else
+		i -= 1;
+	return i >= 0 && i < nv ? i : -1;
+}
+
+static int in_triangle(float ax, float ay, float bx, float by, float cx, float cy, float px, float py)
+{
+	float d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+	float d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+	float d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+
+	return !(((d1 < 0) || (d2 < 0) || (d3 < 0)) && ((d1 > 0) || (d2 > 0) || (d3 > 0)));
+}
+
+/* tri receives 3 * (n - 2) positions into the face's vertex list */
+static void ear_clip(const Vector3 *pos, const int *vi, int n, int *tri)
+{
+	enum { MAXN = 4096 };
+	float x[MAXN], y[MAXN];
+	int idx[MAXN];
+	Vector3 nrm = {0, 0, 0};
+	int out = 0;
+
+	if (n > MAXN)
+		n = MAXN;
+	for (int i = 0; i < n; i++) {
+		Vector3 a = pos[vi[i]], b = pos[vi[(i + 1) % n]];
+
+		nrm.x += (a.y - b.y) * (a.z + b.z);
+		nrm.y += (a.z - b.z) * (a.x + b.x);
+		nrm.z += (a.x - b.x) * (a.y + b.y);
+	}
+	float ax = fabsf(nrm.x), ay = fabsf(nrm.y), az = fabsf(nrm.z);
+	int drop = ax >= ay && ax >= az ? 0 : (ay >= az ? 1 : 2);
+	float sign = (drop == 0 ? nrm.x : drop == 1 ? nrm.y : nrm.z) < 0 ? -1.0f : 1.0f;
+
+	for (int i = 0; i < n; i++) {
+		Vector3 p = pos[vi[i]];
+
+		/* keep the winding of the original face when projecting */
+		if (drop == 0) { x[i] = p.y; y[i] = p.z; }
+		else if (drop == 1) { x[i] = p.z; y[i] = p.x; }
+		else { x[i] = p.x; y[i] = p.y; }
+		idx[i] = i;
+	}
+	int left = n;
+
+	while (left > 3) {
+		int found = -1;
+
+		for (int i = 0; i < left && found < 0; i++) {
+			int a = idx[(i + left - 1) % left], b = idx[i], c = idx[(i + 1) % left];
+			float cross = (x[b] - x[a]) * (y[c] - y[a]) - (y[b] - y[a]) * (x[c] - x[a]);
+
+			if (cross * sign <= 0)
+				continue;  /* reflex or degenerate corner */
+			int ok = 1;
+			for (int j = 0; j < left && ok; j++) {
+				int k = idx[j];
+
+				if (k != a && k != b && k != c && in_triangle(x[a], y[a], x[b], y[b], x[c], y[c], x[k], y[k]))
+					ok = 0;
+			}
+			if (ok)
+				found = i;
+		}
+		if (found < 0)
+			found = 0;  /* degenerate polygon: cut anyway so it ends */
+		tri[out++] = idx[(found + left - 1) % left];
+		tri[out++] = idx[found];
+		tri[out++] = idx[(found + 1) % left];
+		memmove(idx + found, idx + found + 1, (size_t)(left - found - 1) * sizeof *idx);
+		left--;
+	}
+	tri[out++] = idx[0];
+	tri[out++] = idx[1];
+	tri[out++] = idx[2];
+}
+
+/* returns the triangulated OBJ text, or NULL when no face needs it */
+static char *triangulate_obj(const char *text)
+{
+	BUF o = {0};
+	Vector3 *pos = NULL;
+	int nv = 0, capv = 0, changed = 0, ok = 1;
+	const char *s = text;
+
+	while (*s && ok) {
+		const char *e = strchr(s, '\n');
+		size_t len = e ? (size_t)(e - s) : strlen(s);
+		size_t keep = len;
+
+		if (keep && s[keep - 1] == '\r')
+			keep--;
+		if (keep > 1 && s[0] == 'v' && (s[1] == ' ' || s[1] == '\t')) {
+			if (nv == capv) {
+				capv = capv ? capv * 2 : 1024;
+				Vector3 *p = realloc(pos, (size_t)capv * sizeof *pos);
+				if (!p) { ok = 0; break; }
+				pos = p;
+			}
+			pos[nv] = (Vector3){0, 0, 0};
+			sscanf(s + 1, "%f %f %f", &pos[nv].x, &pos[nv].y, &pos[nv].z);
+			nv++;
+		}
+		int done = 0;
+
+		if (keep > 1 && s[0] == 'f' && (s[1] == ' ' || s[1] == '\t')) {
+			char *line = malloc(keep + 1);
+			char **tok = NULL;
+			int *vi = NULL, n = 0, capn = 0;
+
+			if (!line) { ok = 0; break; }
+			memcpy(line, s, keep);
+			line[keep] = 0;
+			for (char *t = strtok(line + 1, " \t"); t; t = strtok(NULL, " \t")) {
+				if (n == capn) {
+					capn = capn ? capn * 2 : 8;
+					char **nt = realloc(tok, (size_t)capn * sizeof *tok);
+					int *nvi = realloc(vi, (size_t)capn * sizeof *vi);
+					if (nt) tok = nt;
+					if (nvi) vi = nvi;
+					if (!nt || !nvi) { ok = 0; break; }
+				}
+				tok[n] = t;
+				vi[n] = face_vertex(t, nv);
+				n++;
+			}
+			if (ok && n > 3) {
+				int *tri = malloc((size_t)(n < 4096 ? n : 4096) * 3 * sizeof *tri);
+				int valid = tri != NULL;
+
+				for (int i = 0; i < n && valid; i++)
+					valid = vi[i] >= 0;
+				if (valid) {
+					ear_clip(pos, vi, n < 4096 ? n : 4096, tri);
+					for (int t = 0; t < (n < 4096 ? n : 4096) - 2; t++) {
+						buf_add(&o, "f", 1);
+						for (int k = 0; k < 3; k++) {
+							buf_add(&o, " ", 1);
+							buf_add(&o, tok[tri[t * 3 + k]], strlen(tok[tri[t * 3 + k]]));
+						}
+						buf_add(&o, "\n", 1);
+					}
+					done = changed = 1;
+				}
+				free(tri);
+			}
+			free(line);
+			free(tok);
+			free(vi);
+		}
+		if (!done && ok) {
+			buf_add(&o, s, keep);
+			buf_add(&o, "\n", 1);
+		}
+		s = e ? e + 1 : s + len;
+	}
+	free(pos);
+	if (!ok || !changed) {
+		free(o.p);
+		return NULL;
+	}
+	return o.p;
+}
+
+static Model load_model(const char *path)
+{
+	if (IsFileExtension(path, ".obj")) {
+		char *text = LoadFileText(path);
+		char *fixed = text ? triangulate_obj(text) : NULL;
+
+		if (text)
+			UnloadFileText(text);
+		if (fixed) {
+			/* next to the original so the mtllib and textures still resolve */
+			const char *dir = GetDirectoryPath(path);
+			char tmp[1024];
+
+			snprintf(tmp, sizeof tmp, "%s%s.model3d_tmp.obj", dir, dir[0] ? "/" : "");
+			if (SaveFileText(tmp, fixed)) {
+				Model m = LoadModel(tmp);
+
+				remove(tmp);
+				free(fixed);
+				return m;
+			}
+			free(fixed);
+		}
+	}
+	return LoadModel(path);
+}
+
 static void add_model(const char *path)
 {
 	static const char *EXTS = ".obj;.gltf;.glb;.iqm;.vox;.m3d";
@@ -145,7 +371,7 @@ static void add_model(const char *path)
 		say("unsupported format: ", file);
 		return;
 	}
-	Model m = LoadModel(path);
+	Model m = load_model(path);
 	if (!IsModelValid(m)) {
 		say("failed to load: ", file);
 		return;
