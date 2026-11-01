@@ -19,8 +19,12 @@ UNIX_PROGS = ls cat mkdir rm cp mv touch head tail wc sort grep kill pwd sleep t
 # stand-alone tools and games: one .c each, no common.h
 TOOL_PROGS = cube pong brick dump
 
+# model3d needs raylib (RAYLIB = its src folder with raylib.h and libraylib.a); without it the program is skipped
+RAYLIB ?= C:/raylib/src
+MODEL3D_EXE = $(if $(wildcard $(RAYLIB)/libraylib.a),model3d.exe)
+
 UNIX_EXES = $(addsuffix .exe,$(UNIX_PROGS))
-TOOL_EXES = $(addsuffix .exe,$(TOOL_PROGS)) ascii.exe vplay.exe note.exe
+TOOL_EXES = $(addsuffix .exe,$(TOOL_PROGS)) ascii.exe vplay.exe note.exe $(MODEL3D_EXE)
 EXES      = $(UNIX_EXES) $(TOOL_EXES)
 
 NOTE_SRCS = $(wildcard note/src/*.c)
@@ -60,6 +64,10 @@ VPLAY_LIBS = -lmfplat -lmfuuid -ld3d11 -ldxgi -ldxguid -ldwmapi -lmsimg32 -lstrm
 
 vplay.exe: $(VPLAY_SRCS) vplay/dshow.h
 	$(CC) $(CFLAGS) -std=c99 -s -municode -mwindows $(VPLAY_SRCS) $(VPLAY_LIBS) -o $@
+
+# model3d: raylib viewer, static, no console (-mwindows)
+model3d.exe: model3d/model3d.c
+	$(CC) -O3 -Wall $(if $(WERROR),-Werror) -s -mwindows -I$(RAYLIB) $< -L$(RAYLIB) -lraylib -lopengl32 -lgdi32 -lwinmm -lshell32 -luser32 -o $@
 
 # note: several sources; note.cfg is read from the folder of note.exe
 note.exe: $(NOTE_SRCS) $(NOTE_HDRS)
