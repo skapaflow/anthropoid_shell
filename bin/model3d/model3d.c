@@ -526,8 +526,16 @@ int main(void)
 			const char *hint = "Drop 3D files here (obj, gltf, glb, iqm, vox, m3d)";
 			DrawText(hint, (GetScreenWidth() - MeasureText(hint, 20)) / 2, GetScreenHeight() / 2 - 10, 20, GRAY);
 		}
+		if (n_items) {
+			long tris = 0;
+
+			for (int i = 0; i < n_items; i++)
+				for (int m = 0; m < items[i].model.meshCount; m++)
+					tris += items[i].model.meshes[m].triangleCount;
+			DrawText(TextFormat("Triangles: %ld", tris), 12, GetScreenHeight() - 40, 27, LIGHTGRAY);
+		}
 		if (GetTime() < msg_until)
-			DrawText(msg, 12, GetScreenHeight() - 28, 18, (Color){230, 120, 110, 255});
+			DrawText(msg, 12, GetScreenHeight() - 76, 27, (Color){230, 120, 110, 255});
 		EndDrawing();
 	}
 
