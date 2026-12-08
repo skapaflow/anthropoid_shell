@@ -378,6 +378,11 @@ static void run_cases (void) {
 	begin(); type(L"abcdef"); key(VK_HOME, 0, 0); repeat(VK_RIGHT, 0, 0, 2); key(VK_END, 0, CTRL);
 	check("Ctrl+End deletes to the end", L"ab", 2);
 
+	begin(); type(L"echo abc"); key(VK_LEFT, 0, ALT);
+	check("Alt+← start of the line", L"echo abc", 0);
+	key(VK_RIGHT, 0, ALT);
+	check("Alt+→ end of the line", L"echo abc", 8);
+
 	begin(); type(L"echo hello world"); key(VK_LEFT, 0, CTRL);
 	check("Ctrl+← start of the word", L"echo hello world", 11);
 	key(VK_LEFT, 0, CTRL);
@@ -619,6 +624,9 @@ static void run_suggestion_cases (void) {
 
 	begin(); type(L"cmd_a"); key(VK_END, 0, 0);
 	check("End at the end accepts the autosuggestion", L"cmd_a 1", 7);
+
+	begin(); type(L"cmd_a"); key(VK_RIGHT, 0, ALT);
+	check("Alt+→ at the end accepts the autosuggestion", L"cmd_a 1", 7);
 
 	begin(); type(L"CMD_A");
 	check_suggestion("case-insensitive autosuggestion", L" 1");

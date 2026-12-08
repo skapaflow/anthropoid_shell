@@ -244,7 +244,7 @@ The keys follow the Windows console line editor (the same as `cmd.exe`):
 |---|---|
 | ← → / Ctrl+← → | moves by character / by word |
 | ← with an empty line | **left-cd**: a menu with the session's folders (↑ ↓ Home End PgUp PgDn choose, Enter goes straight to the folder, ← or Esc close it) |
-| Home / End | start / end of the line |
+| Home / End, Alt+← / Alt+→ | start / end of the line (End and Alt+→ at the end accept the autosuggestion) |
 | Ctrl+Home / Ctrl+End | deletes to the start / to the end |
 | Backspace / Ctrl+Backspace / Delete | deletes a character / a word / the character ahead |
 | Insert | toggles insert and overwrite |

@@ -1288,7 +1288,17 @@ static int handle_key (const KEY_EVENT_RECORD *k) {
 			return INPUT_KEEP;
 	}
 
-	switch (k->wVirtualKeyCode) {
+	/* Alt+← / Alt+→ are Home / End. ENHANCED_KEY: only the arrow block, the 4 and 6 of the
+	   numeric keypad (NumLock off) are part of an Alt+code; Ctrl+Alt is AltGr */
+	WORD vk = k->wVirtualKeyCode;
+	if (alt && !ctrl && (k->dwControlKeyState & ENHANCED_KEY)) {
+		if (vk == VK_LEFT)
+			vk = VK_HOME;
+		else if (vk == VK_RIGHT)
+			vk = VK_END;
+	}
+
+	switch (vk) {
 		case VK_RETURN:
 			return INPUT_ACCEPT;
 		case VK_ESCAPE:
