@@ -453,6 +453,19 @@ static void scroll_rows (int n) {
 		;
 }
 
+/* Ctrl+↑ / Ctrl+↓: the view and the cursor move one row together, so the cursor stays
+   at the same place on the screen; at either end of the file nothing moves */
+static void scroll_keeping_cursor (int dir) {
+
+	int y = ed.cy, row = wrap_row_of(LN, ed.cx), top = ed.top, top_row = ed.top_row;
+
+	if (wrap_step(&y, &row, dir) && wrap_step(&top, &top_row, dir)) {
+		ed.top = top;
+		ed.top_row = top_row;
+		move_vertical(dir);
+	}
+}
+
 /* Home: switches between the first non-blank character and the start of the line */
 static void move_home (void) {
 
@@ -530,14 +543,20 @@ static bool move_key (WORD vk, bool ctrl, bool alt, bool shift) {
 			move_paragraph(-1);
 			return false;
 		}
-		move_vertical(-1);
+		if (ctrl)
+			scroll_keeping_cursor(-1);
+		else
+			move_vertical(-1);
 		return true;
 	case VK_DOWN:
 		if (alt) {
 			move_paragraph(1);
 			return false;
 		}
-		move_vertical(1);
+		if (ctrl)
+			scroll_keeping_cursor(1);
+		else
+			move_vertical(1);
 		return true;
 	case VK_PRIOR:
 		scroll_rows(-rows);
@@ -1073,6 +1092,7 @@ static void show_help (void) {
 		L"Ctrl+A                   Select all",
 		L"Shift + arrows           Select",
 		L"Ctrl + ← →               Move by word",
+		L"Ctrl + ↑ ↓               Scroll, the cursor stays in place",
 		L"Alt + ← →                Start, end of the line",
 		L"Alt + ↑ ↓                Previous, next blank line (paragraph)",
 		L"Ctrl+Backspace/Delete    Delete a word",

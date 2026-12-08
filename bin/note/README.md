@@ -64,6 +64,7 @@ note [file[:line[:column]]]
 | `Ctrl+A` | Select all |
 | `Shift` + arrows / `Home` / `End` / `PgUp` / `PgDn` | Select |
 | `Ctrl+←` `Ctrl+→` | Move by word |
+| `Ctrl+↑` `Ctrl+↓` | Scroll one row, the cursor stays at the same place on the screen |
 | `Alt+←` `Alt+→` | Start (like `Home`) / end of the line |
 | `Alt+↑` `Alt+↓` | Previous / next blank line, paragraph by paragraph (vim's `{` `}`) |
 | `Ctrl+Backspace` `Ctrl+Delete` | Delete a word |

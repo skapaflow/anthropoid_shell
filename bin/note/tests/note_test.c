@@ -1008,6 +1008,30 @@ static void test_position (void) {
 	check_status("... and the first line", L"Ln 1, Col 1");
 	quit();
 
+	{
+		/* 100 lines "L1".."L100": taller than any console window */
+		char many[1024];
+		int i, n = 0;
+		for (i = 1; i <= 100; i++)
+			n += sprintf(many + n, "L%d\n", i);
+		write_file(L"scroll.txt", many, n);
+	}
+	start(L"scroll.txt");
+	key(VK_DOWN, 0, 0);
+	key(VK_DOWN, 0, 0);
+	key(VK_DOWN, 0, CTRL);
+	key(VK_DOWN, 0, CTRL);
+	check_status("Ctrl+Down moves the cursor with the view", L"Ln 5, Col 1");
+	check_row_has("... two rows scrolled, the cursor on the same screen row", 3, L"L5");
+	check_row_has("... L3 is now the first row", 1, L"L3");
+	key(VK_UP, 0, CTRL);
+	check_status("Ctrl+Up scrolls back", L"Ln 4, Col 1");
+	check_row_has("... the same screen row again", 3, L"L4");
+	key(VK_UP, 0, CTRL);
+	key(VK_UP, 0, CTRL);
+	check_status("at the top of the file the cursor stays", L"Ln 3, Col 1");
+	quit();
+
 	write_file(L"br.c", "f(a[1]);", 8);
 	start(L"br.c");
 	key(VK_RIGHT, 0, 0);
